@@ -1,0 +1,21 @@
+# Python & Pytest
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Generated TLS certificates, keys, and exported maps
+certs/*.key
+certs/*.pem
+*.key
+*.pem
+exports/
+maps/*.pgm
+maps/*.ply
+maps/*.yaml
+.env
+*.env
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store

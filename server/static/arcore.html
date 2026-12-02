@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>ARCore WebXR VIO Bridge</title>
+  <style>
+    :root {
+      --bg: #0b1018;
+      --panel: rgba(17, 24, 36, 0.88);
+      --panel-solid: #111824;
+      --border: rgba(51, 69, 97, 0.78);
+      --text: #e6edf7;
+      --muted: #93a4bc;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      overflow: hidden;
+    }
+
+    #xrCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    #overlayRoot {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(12px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom));
+      pointer-events: none;
+    }
+
+    .hud-card {
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      pointer-events: auto;
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+
+    .title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+    }
+
+    .pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      border: 1px solid var(--border);
+      background: rgba(13, 19, 29, 0.85);
+      color: var(--muted);
+    }
+
+    .pill-ok {
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.45);
+      background: rgba(34, 197, 94, 0.16);
+    }
+    .pill-ok .dot { background: var(--green); }
+
+    .pill-warn {
+      color: #fde68a;
+      border-color: rgba(245, 158, 11, 0.45);
+      background: rgba(245, 158, 11, 0.16);
+    }
+    .pill-warn .dot { background: var(--amber); }
+
+    .pill-err {
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.45);
+      background: rgba(239, 68, 68, 0.16);
+    }
+    .pill-err .dot { background: var(--red); }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .metric-box {
+      background: rgba(11, 16, 24, 0.72);
+      border: 1px solid rgba(36, 49, 69, 0.85);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+
+    .metric-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+
+    .metric-val {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      margin-top: 2px;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pose-row {
+      margin-top: 8px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+
+    .pose-cell {
+      background: rgba(11, 16, 24, 0.55);
+      border-radius: 6px;
+      padding: 4px 7px;
+      border: 1px solid rgba(36, 49, 69, 0.65);
+    }
+
+    .bottom-dock {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .status-line {
+      font-size: 12px;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .toggle-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 8px;
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      background: #172132;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+
+    .btn-danger {
+      background: #b91c1c;
+      border-color: #ef4444;
+      color: #ffffff;
+    }
+
+    .btn-home {
+      background: #134e4a;
+      border-color: #2dd4bf;
+      color: #ccfbf1;
+    }
+
+    .preset-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .preset-row select {
+      flex: 1;
+      background: #0d1420;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .btn-mini {
+      padding: 6px 10px;
+      font-size: 11px;
+      border-radius: 8px;
+      background: #1e293b;
+      color: #38bdf8;
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+
+    .orient-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 6px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+    }
+
+    @media (orientation: landscape) {
+      .orient-banner {
+        display: none;
+      }
+      #overlayRoot {
+        flex-direction: row;
+        align-items: stretch;
+        justify-content: space-between;
+        padding: 8px max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left));
+        gap: 10px;
+      }
+      .hud-card {
+        padding: 8px 10px;
+      }
+      .top-rail {
+        width: 235px;
+        max-height: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .metrics-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .bottom-dock {
+        width: 205px;
+        align-self: flex-end;
+      }
+      .btn-row {
+        grid-template-columns: 1fr;
+      }
+      button {
+        padding: 10px 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="xrCanvas"></canvas>
+
+  <div id="overlayRoot">
+    <div class="hud-card top-rail">
+      <div class="top-bar">
+        <div class="title"><span class="dot"></span> ARCore VIO</div>
+        <div class="pills">
+          <span id="wsPill" class="pill pill-err"><span class="dot"></span> WS: --</span>
+          <span id="trackPill" class="pill"><span class="dot"></span> AR: idle</span>
+          <span id="orientPill" class="pill"><span class="dot"></span> -- deg</span>
+        </div>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric-box">
+          <div class="metric-label">Pose Hz</div>
+          <div id="hzVal" class="metric-val">0.0 Hz</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">RTT / Offset</div>
+          <div id="syncVal" class="metric-val">-- ms</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Battery</div>
+          <div id="battVal" class="metric-val">--%</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Depth API</div>
+          <div id="depthVal" class="metric-val">pending</div>
+        </div>
+      </div>
+
+      <div class="pose-row">
+        <div class="pose-cell">X: <span id="posX">0.000</span></div>
+        <div class="pose-cell">Y: <span id="posY">0.000</span></div>
+        <div class="pose-cell">Z: <span id="posZ">0.000</span></div>
+      </div>
+
+      <div class="preset-row">
+        <select id="presetSelect" aria-label="Phone Mount Preset">
+          <option value="landscape_upright_forward" selected>Landscape Upright</option>
+          <option value="landscape_upright_tilted_15deg">Landscape 15deg Tilt</option>
+          <option value="landscape_flat_screen_up">Landscape Flat Up</option>
+          <option value="flat_screen_up">Portrait Flat Up</option>
+          <option value="upright_portrait_forward">Portrait Upright</option>
+        </select>
+        <button id="lockLandscapeBtn" type="button" class="btn-mini">Landscape</button>
+      </div>
+
+      <div class="orient-banner">
+        <span>Phone mounted horizontal? Rotate to Landscape or tap Landscape.</span>
+      </div>
+    </div>
+
+    <div class="hud-card bottom-dock">
+      <div class="status-line">
+        <span id="statusMsg">Landscape mount ready. Tap Start ARCore.</span>
+        <label class="toggle-row">
+          <input id="depthToggle" type="checkbox" checked>
+          <span>2 Hz Sparse Depth</span>
+        </label>
+      </div>
+      <div class="btn-row">
+        <button id="arBtn" type="button" class="btn-primary">Start ARCore</button>
+        <button id="zeroHomeBtn" type="button" class="btn-home">Zero Home</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/arcore.js"></script>
+</body>
+</html>

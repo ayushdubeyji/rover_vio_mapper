@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rover VIO + 8x8 ToF Mapper</title>
+  <style>
+    :root {
+      --bg-app: #0b1018;
+      --bg-panel: #111824;
+      --bg-panel-alt: #161f2e;
+      --bg-input: #0d131d;
+      --border: #243145;
+      --border-strong: #334561;
+      --text-main: #e6edf7;
+      --text-muted: #93a4bc;
+      --text-dim: #667892;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.15);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.16);
+      --rose: #f43f5e;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-app);
+      color: var(--text-main);
+      font-family: var(--sans);
+      font-size: 13px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+      display: inline-block;
+    }
+
+    .res-lock-badge {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
+      white-space: nowrap;
+    }
+
+    .top-status-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      border: 1px solid var(--border);
+      background: var(--bg-panel-alt);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .pill-tracking, .pill-connected {
+      color: #86efac;
+      background: var(--green-soft);
+      border-color: rgba(34, 197, 94, 0.4);
+    }
+
+    .pill-limited, .pill-initializing {
+      color: #fde68a;
+      background: var(--amber-soft);
+      border-color: rgba(245, 158, 11, 0.4);
+    }
+
+    .pill-lost, .pill-error {
+      color: #fca5a5;
+      background: var(--red-soft);
+      border-color: rgba(239, 68, 68, 0.45);
+    }
+
+    .pill-disconnected {
+      color: var(--text-muted);
+      background: var(--bg-panel-alt);
+      border-color: var(--border);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .segmented {
+      display: inline-flex;
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      overflow: hidden;
+      background: var(--bg-input);
+    }
+
+    .segmented button {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .segmented button.active {
+      background: var(--accent);
+      color: #06131f;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-panel-alt);
+      color: var(--text-main);
+      padding: 6px 11px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s, transform 0.05s;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #1d293c;
+      border-color: #4a6285;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #0369a1;
+    }
+
+    .btn-warn {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.5);
+      color: #fcd34d;
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.15);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .btn.active-mode {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #e0f2fe;
+    }
+
+    .btn-rose.active-mode {
+      background: rgba(244, 63, 94, 0.2);
+      border-color: var(--rose);
+      color: #ffe4e6;
+    }
+
+    /* Main Content Grid */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 390px;
+      gap: 12px;
+      padding: 12px;
+      min-height: 0;
+    }
+
+    .map-column {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      min-height: 520px;
+    }
+
+    .map-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      background: var(--bg-panel-alt);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .field-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    select, input[type="text"], input[type="number"] {
+      background: var(--bg-input);
+      color: var(--text-main);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-family: var(--sans);
+      outline: none;
+    }
+
+    select:focus, input[type="text"]:focus, input[type="number"]:focus {
+      border-color: var(--accent);
+    }
+
+    .canvas-stage {
+      position: relative;
+      flex: 1;
+      min-height: 440px;
+      background: #0d131c;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    #gridCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+
+    #gridCanvas.mode-draw,
+    #gridCanvas.mode-erase {
+      cursor: crosshair;
+    }
+
+    #gridCanvas.dragging {
+      cursor: grabbing;
+    }
+
+    .canvas-hud-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .hud-chip {
+      background: rgba(11, 16, 24, 0.84);
+      border: 1px solid rgba(51, 69, 97, 0.8);
+      border-radius: 7px;
+      padding: 5px 9px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-main);
+      backdrop-filter: blur(4px);
+    }
+
+    .canvas-hud-bottom {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: rgba(11, 16, 24, 0.84);
+      border: 1px solid rgba(51, 69, 97, 0.8);
+      border-radius: 7px;
+      padding: 5px 9px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      display: inline-block;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 7px;
+    }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 700;
+      margin: 0;
+      color: var(--text-main);
+    }
+
+    .card-subtitle {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+    }
+
+    .metrics-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+    }
+
+    .metric-box {
+      background: var(--bg-panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 8px;
+      min-width: 0;
+    }
+
+    .metric-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .metric-value {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 14px;
+      font-weight: 700;
+      margin-top: 2px;
+      color: var(--text-main);
+    }
+
+    .metric-warn .metric-value {
+      color: #fca5a5;
+    }
+
+    /* Omega-z meter */
+    .meter-block {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      background: var(--bg-panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px;
+    }
+
+    .meter-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-family: var(--mono);
+    }
+
+    .meter-track {
+      position: relative;
+      height: 8px;
+      border-radius: 999px;
+      background: #0a0f17;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--green);
+      transition: width 0.08s linear, background-color 0.12s;
+    }
+
+    .meter-threshold {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 65%;
+      width: 2px;
+      background: var(--red);
+      z-index: 2;
+    }
+
+    .pose-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 8px;
+    }
+
+    /* ToF 8x8 + Ultrasonic */
+    .tof-layout {
+      display: grid;
+      grid-template-columns: 192px minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+    }
+
+    .tof-canvas-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    #tofCanvas {
+      width: 192px;
+      height: 192px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: #0a0f17;
+      display: block;
+    }
+
+    .tof-scale {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .tof-scale-bar {
+      height: 5px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #ef4444 0%, #f59e0b 28%, #22c55e 60%, #0ea5e9 100%);
+    }
+
+    .us-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .us-card {
+      background: var(--bg-panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px;
+    }
+
+    .us-card.alert {
+      border-color: rgba(239, 68, 68, 0.65);
+      background: rgba(239, 68, 68, 0.1);
+    }
+
+    .us-bar-track {
+      margin-top: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: #0a0f17;
+      overflow: hidden;
+    }
+
+    .us-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.1s linear;
+    }
+
+    /* Export Panel */
+    .export-form {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .form-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .form-row label {
+      font-size: 12px;
+      color: var(--text-muted);
+      min-width: 78px;
+    }
+
+    .form-row input[type="text"],
+    .form-row select {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .res-guard-box {
+      font-family: var(--mono);
+      font-size: 11px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      color: #bae6fd;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .check-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .check-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+
+    .export-results {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px;
+      font-size: 11px;
+      display: none;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .export-results.visible {
+      display: flex;
+    }
+
+    .export-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .export-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 5px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
+      text-decoration: none;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
+    .export-link:hover {
+      background: rgba(56, 189, 248, 0.25);
+    }
+
+    .toast-bar {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      min-height: 16px;
+    }
+
+    .toast-bar.ok {
+      color: #86efac;
+    }
+
+    .toast-bar.err {
+      color: #fca5a5;
+    }
+
+    @media (max-width: 1080px) {
+      .workspace {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .map-column {
+        min-height: 440px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .tof-layout {
+        grid-template-columns: 1fr;
+      }
+      #tofCanvas {
+        margin: 0 auto;
+      }
+      .metrics-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-group">
+        <h1 class="brand-title">
+          <span class="brand-dot" aria-hidden="true"></span>
+          Rover VIO + 8x8 ToF Mapper
+        </h1>
+        <span class="res-lock-badge" title="Hard-enforced map resolution; < 0.01 m/px rejected">
+          0.02 m/px LOCKED (reject &lt; 0.01)
+        </span>
+      </div>
+
+      <div class="top-status-group">
+        <span id="wsStatusPill" class="pill pill-disconnected">
+          <span class="dot"></span> WS: CONNECTING
+        </span>
+        <span id="arcoreStatusPill" class="pill pill-disconnected">
+          <span class="dot"></span> ARCore: DISCONNECTED
+        </span>
+        <span id="tofStatusPill" class="pill pill-disconnected">
+          <span class="dot"></span> ToF: OFFLINE
+        </span>
+      </div>
+
+      <div class="top-actions">
+        <div class="segmented" role="group" aria-label="Rover Profile Switcher">
+          <button type="button" id="profile2wdBtn" data-profile="2wd" class="active">2WD</button>
+          <button type="button" id="profileMecanumBtn" data-profile="mecanum">Mecanum</button>
+        </div>
+        <button type="button" id="zeroHomeBtn" class="btn btn-primary" title="Level roll/pitch and set current (x, y, yaw) to (0, 0, 0)">
+          Zero Home Pose
+        </button>
+        <button type="button" id="resetMapBtn" class="btn btn-danger" title="Clear accumulated occupancy grid and 3D point cloud">
+          Reset Map
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left: Interactive 2D Occupancy Grid & Virtual Wall Editor -->
+      <section class="map-column" aria-label="Live 2D Occupancy Grid">
+        <div class="map-toolbar">
+          <div class="toolbar-group" role="group" aria-label="Virtual-Wall Brush Editor">
+            <button type="button" id="modePanBtn" class="btn active-mode" data-mode="pan">Pan / View</button>
+            <button type="button" id="modeDrawBtn" class="btn btn-rose" data-mode="draw">Draw Wall</button>
+            <button type="button" id="modeEraseBtn" class="btn" data-mode="erase">Erase Wall</button>
+            <button type="button" id="clearWallsBtn" class="btn btn-warn">Clear Virtual Walls</button>
+            <label class="field-inline" for="wallWidthSelect">
+              Width:
+              <select id="wallWidthSelect">
+                <option value="0.02">0.02 m</option>
+                <option value="0.04">0.04 m</option>
+                <option value="0.06" selected>0.06 m</option>
+                <option value="0.10">0.10 m</option>
+                <option value="0.16">0.16 m</option>
+                <option value="0.24">0.24 m</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="toolbar-group">
+            <button type="button" id="zoomInBtn" class="btn" title="Zoom In">+</button>
+            <button type="button" id="zoomOutBtn" class="btn" title="Zoom Out">-</button>
+            <button type="button" id="fitMapBtn" class="btn" title="Center and Fit Map">Fit</button>
+            <button type="button" id="followRoverBtn" class="btn" title="Keep camera centered on rover">Follow: OFF</button>
+          </div>
+        </div>
+
+        <div class="canvas-stage" id="canvasStage">
+          <canvas id="gridCanvas"></canvas>
+
+          <div class="canvas-hud-top">
+            <div class="hud-chip" id="cursorHud">
+              World: (0.00, 0.00) m | Cell: (0, 0) | Zoom: 75 px/m
+            </div>
+            <div class="hud-chip" id="mapInfoHud">
+              Grid: -- x -- px @ 0.02 m/px | Y-Up Nav2
+            </div>
+          </div>
+
+          <div class="canvas-hud-bottom">
+            <div class="legend">
+              <span class="legend-item"><span class="swatch" style="background:#e2e8f0"></span>Free</span>
+              <span class="legend-item"><span class="swatch" style="background:#090e18"></span>Occupied</span>
+              <span class="legend-item"><span class="swatch" style="background:#1a2232"></span>Unknown</span>
+              <span class="legend-item"><span class="swatch" style="background:#f43f5e"></span>Virtual Wall</span>
+              <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span>Trajectory</span>
+              <span class="legend-item"><span class="swatch" style="background:#22c55e"></span>US 0°/180°</span>
+            </div>
+            <div class="hud-chip" id="scaleBarHud">1.00 m</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Health Telemetry, ToF Heatmap, Export -->
+      <aside class="sidebar">
+        <!-- ARCore Tracking Health & Mapping Stats -->
+        <section class="card" aria-label="ARCore Tracking Health">
+          <div class="card-header">
+            <h2 class="card-title">ARCore VIO &amp; Mapping Health</h2>
+            <span class="card-subtitle" id="activeProfileLabel">Profile: 2WD (0.21×0.17 m)</span>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-box">
+              <div class="metric-label">ARCore Rate</div>
+              <div class="metric-value" id="arcoreHzVal">0.0 Hz</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">ToF Rate</div>
+              <div class="metric-value" id="tofHzVal">0.0 Hz</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">RTT Offset</div>
+              <div class="metric-value" id="clockOffsetVal">0.0 ms</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">Accepted</div>
+              <div class="metric-value" id="acceptedFramesVal">0</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">3D PLY Points</div>
+              <div class="metric-value" id="pointCount3dVal">0</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">Virtual Walls</div>
+              <div class="metric-value" id="virtualWallCountVal">0</div>
+            </div>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-box metric-warn">
+              <div class="metric-label">Rej Blur &gt;0.65</div>
+              <div class="metric-value" id="rejBlurVal">0</div>
+            </div>
+            <div class="metric-box metric-warn">
+              <div class="metric-label">Rej Age &gt;0.12s</div>
+              <div class="metric-value" id="rejAgeVal">0</div>
+            </div>
+            <div class="metric-box metric-warn">
+              <div class="metric-label">Rej Tracking</div>
+              <div class="metric-value" id="rejTrackingVal">0</div>
+            </div>
+          </div>
+
+          <div class="meter-block">
+            <div class="meter-row">
+              <span>|ωz| Motion Blur Gate</span>
+              <span id="omegaZVal">0.000 / 0.650 rad/s</span>
+            </div>
+            <div class="meter-track" title="Red line marks 0.65 rad/s rejection threshold">
+              <div class="meter-fill" id="omegaZBar"></div>
+              <div class="meter-threshold"></div>
+            </div>
+          </div>
+
+          <div class="pose-strip" id="poseStrip">
+            <div>X: <span id="poseXVal">0.000</span> m</div>
+            <div>Y: <span id="poseYVal">0.000</span> m</div>
+            <div>Z: <span id="poseZVal">0.000</span> m</div>
+            <div>R: <span id="poseRollVal">0.0</span>°</div>
+            <div>P: <span id="posePitchVal">0.0</span>°</div>
+            <div>Yaw: <span id="poseYawVal">0.0</span>°</div>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-box">
+              <div class="metric-label">Free Cells</div>
+              <div class="metric-value" id="statFreeVal">0</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">Occ Cells</div>
+              <div class="metric-value" id="statOccVal">0</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">Unknown</div>
+              <div class="metric-value" id="statUnkVal">0</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VL53L5CX 8x8 Heatmap + Front/Rear Ultrasonic -->
+        <section class="card" aria-label="8x8 ToF Depth and Ultrasonic Sensors">
+          <div class="card-header">
+            <h2 class="card-title">VL53L5CX 8x8 Depth &amp; Ultrasonic</h2>
+            <span class="card-subtitle">Valid status: 5, 9</span>
+          </div>
+
+          <div class="tof-layout">
+            <div class="tof-canvas-wrap">
+              <canvas id="tofCanvas" width="192" height="192"></canvas>
+              <div class="tof-scale-bar"></div>
+              <div class="tof-scale">
+                <span>80mm</span>
+                <span id="tofHoverVal">Hover zone</span>
+                <span>3500mm</span>
+              </div>
+            </div>
+
+            <div class="us-stack">
+              <div class="us-card" id="frontUsCard">
+                <div class="metric-label">Front Ultrasonic (0°)</div>
+                <div class="metric-value" id="frontUsVal">-- mm</div>
+                <div class="card-subtitle" id="frontUsSub">5-10cm low obstacle guard</div>
+                <div class="us-bar-track">
+                  <div class="us-bar-fill" id="frontUsBar"></div>
+                </div>
+              </div>
+
+              <div class="us-card" id="rearUsCard">
+                <div class="metric-label">Rear Ultrasonic (180°)</div>
+                <div class="metric-value" id="rearUsVal">-- mm</div>
+                <div class="card-subtitle" id="rearUsSub">Reverse clearance guard</div>
+                <div class="us-bar-track">
+                  <div class="us-bar-fill" id="rearUsBar"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Export Nav2 Map + 3D PLY + Costmap Overlays -->
+        <section class="card" aria-label="Export Nav2 Map">
+          <div class="card-header">
+            <h2 class="card-title">Export Nav2 Map &amp; Overlays</h2>
+            <span class="card-subtitle">.pgm + .yaml + .ply</span>
+          </div>
+
+          <form class="export-form" id="exportForm">
+            <div class="form-row">
+              <label for="mapNameInput">Map Name</label>
+              <input type="text" id="mapNameInput" value="room_map" maxlength="64" required pattern="[A-Za-z0-9._-]+">
+            </div>
+
+            <div class="form-row">
+              <label for="exportOverlaySelect">Overlays</label>
+              <select id="exportOverlaySelect">
+                <option value="both" selected>Both (2WD + Mecanum)</option>
+                <option value="2wd">2WD Differential Only</option>
+                <option value="mecanum">Mecanum Holonomic Only</option>
+              </select>
+            </div>
+
+            <div class="res-guard-box">
+              <span>Resolution: <strong>0.02 m/px</strong> (locked)</span>
+              <span>Guard: rejects &lt; 0.01 m/px</span>
+            </div>
+
+            <div class="check-row">
+              <label>
+                <input type="checkbox" id="includeWallsChk" checked>
+                Burn Virtual Walls
+              </label>
+              <label>
+                <input type="checkbox" id="exportPlyChk" checked>
+                Export 3D .ply
+              </label>
+            </div>
+
+            <button type="submit" id="exportBtn" class="btn btn-primary">
+              Export Nav2 (.pgm + .yaml + .ply + Costmaps)
+            </button>
+          </form>
+
+          <div class="toast-bar" id="actionToast">Ready.</div>
+
+          <div class="export-results" id="exportResults">
+            <div id="exportSummaryText"></div>
+            <div class="export-links" id="exportLinks"></div>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <script src="/static/dashboard.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,165 @@
+# Frozen Phase 0 Rover & Mapping Profiles for rover_vio_mapper
+# IMMUTABLE: default map resolution MUST remain 0.02 m/px (never < 0.01 m/px).
+
+mapping:
+  resolution: 0.02          # meters per pixel (2 cm/px)
+  min_resolution: 0.01      # hard rejection floor
+  width_m: 12.0             # initial world width (600 px @ 0.02 m/px)
+  height_m: 12.0            # initial world height (600 px @ 0.02 m/px)
+  origin_x_m: -6.0
+  origin_y_m: -6.0
+  z_clip_min_m: 0.05        # reject floor hits below 5 cm
+  z_clip_max_m: 0.45        # reject ceiling/table overhangs above 45 cm
+  log_odds_occ: 0.85
+  log_odds_free: -0.35
+  log_odds_min: -4.0
+  log_odds_max: 6.0
+  occupied_thresh: 0.65
+  free_thresh: 0.196
+  max_omega_z_radps: 0.65   # motion-blur gate
+  max_pose_age_s: 0.12      # time-sync gate
+  pose_buffer_s: 5.0
+
+tof_vl53l5cx:
+  grid_dim: 8
+  fov_h_deg: 45.0
+  fov_v_deg: 45.0
+  valid_statuses: [5, 9]
+  min_dist_m: 0.08
+  max_dist_m: 3.50
+
+phone_mount_presets:
+  landscape_upright_forward:
+    x_m: 0.0
+    y_m: 0.0
+    z_m: 0.18
+    roll_rad: 0.0
+    pitch_rad: 0.0
+    yaw_rad: 0.0
+  landscape_upright_tilted_15deg:
+    x_m: 0.0
+    y_m: 0.0
+    z_m: 0.18
+    roll_rad: 0.0
+    pitch_rad: 0.2617993878
+    yaw_rad: 0.0
+  landscape_flat_screen_up:
+    x_m: 0.0
+    y_m: 0.0
+    z_m: 0.17
+    roll_rad: 0.0
+    pitch_rad: -1.57079632679
+    yaw_rad: 0.0
+  flat_screen_up:
+    x_m: 0.0
+    y_m: 0.0
+    z_m: 0.18
+    roll_rad: 0.0
+    pitch_rad: 0.0
+    yaw_rad: 0.0
+  upright_portrait_forward:
+    x_m: 0.0
+    y_m: 0.0
+    z_m: 0.19
+    roll_rad: 0.0
+    pitch_rad: 1.57079632679
+    yaw_rad: 0.0
+
+rovers:
+  2wd:
+    name: "Rover2WD Differential"
+    holonomic: false
+    length_m: 0.21
+    width_m: 0.17
+    half_diagonal_m: 0.135
+    footprint:
+      - [0.105, 0.085]
+      - [0.105, -0.085]
+      - [-0.105, -0.085]
+      - [-0.105, 0.085]
+    t_base_tof:
+      x_m: 0.090            # front middle above caster, 15 mm behind +0.105 m front edge
+      y_m: 0.0
+      z_m: 0.155
+      roll_rad: 0.0
+      pitch_rad: 0.0
+      yaw_rad: 0.0
+    t_base_phone:
+      preset: "landscape_upright_forward"
+      x_m: 0.0
+      y_m: 0.0
+      z_m: 0.18
+      roll_rad: 0.0
+      pitch_rad: 0.0
+      yaw_rad: 0.0
+    ultrasonics:
+      front_0deg:
+        enabled: true
+        x_m: 0.105
+        y_m: 0.0
+        z_m: 0.075          # 5-10 cm low obstacle height
+        yaw_rad: 0.0
+        min_dist_m: 0.04
+        max_dist_m: 2.50
+      rear_180deg:
+        enabled: true
+        x_m: -0.105
+        y_m: 0.0
+        z_m: 0.075          # 5-10 cm low obstacle height
+        yaw_rad: 3.14159265359
+        min_dist_m: 0.04
+        max_dist_m: 2.50
+    costmap_overlay:
+      robot_radius_m: 0.145
+      inflation_radius_m: 0.28
+      cost_scaling_factor: 3.0
+      dead_end_pocket_min_width_m: 0.315  # 1.5 * rover_length (0.21 m)
+
+  mecanum:
+    name: "Mecanum Holonomic Rover"
+    holonomic: true
+    length_m: 0.26
+    width_m: 0.22
+    half_diagonal_m: 0.170
+    footprint:
+      - [0.13, 0.11]
+      - [0.13, -0.11]
+      - [-0.13, -0.11]
+      - [-0.13, 0.11]
+    t_base_tof:
+      x_m: 0.11
+      y_m: 0.0
+      z_m: 0.14
+      roll_rad: 0.0
+      pitch_rad: 0.0
+      yaw_rad: 0.0
+    t_base_phone:
+      preset: "landscape_upright_forward"
+      x_m: 0.0
+      y_m: 0.0
+      z_m: 0.16
+      roll_rad: 0.0
+      pitch_rad: 0.0
+      yaw_rad: 0.0
+    ultrasonics:
+      front_0deg:
+        enabled: true
+        x_m: 0.125
+        y_m: 0.0
+        z_m: 0.075
+        yaw_rad: 0.0
+        min_dist_m: 0.04
+        max_dist_m: 2.50
+      rear_180deg:
+        enabled: true
+        x_m: -0.125
+        y_m: 0.0
+        z_m: 0.075
+        yaw_rad: 3.14159265359
+        min_dist_m: 0.04
+        max_dist_m: 2.50
+    costmap_overlay:
+      robot_radius_m: 0.170
+      inflation_radius_m: 0.200   # half_diagonal (0.170) + 0.03 m
+      cost_scaling_factor: 4.5
+      max_vel_y_mps: 0.45
