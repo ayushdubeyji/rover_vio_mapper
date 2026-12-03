@@ -796,15 +796,22 @@
     }
 
     const arState = (state.arcoreTrackingState || "disconnected").toLowerCase();
-    const arVariant =
-      !state.arcoreConnected || arState === "disconnected"
-        ? "disconnected"
-        : arState === "tracking"
-        ? "tracking"
-        : arState === "limited" || arState === "initializing"
-        ? "limited"
-        : "lost";
-    setPill(els.arcoreStatusPill, `ARCore: ${state.arcoreConnected ? arState : "disconnected"}`, arVariant);
+    if (state.arcoreConnected && arState !== "disconnected") {
+      const arVariant =
+        arState === "tracking"
+          ? "tracking"
+          : arState === "limited" || arState === "initializing"
+          ? "limited"
+          : "lost";
+      setPill(els.arcoreStatusPill, `ARCore: ${arState}`, arVariant);
+      els.arcoreHzVal.textContent = `${state.arcoreHz.toFixed(1)} Hz`;
+    } else if (state.onboardPoseConnected) {
+      setPill(els.arcoreStatusPill, "POSE: ONBOARD SLAM (NO CAM)", "tracking");
+      els.arcoreHzVal.textContent = `${state.onboardPoseHz.toFixed(1)} Hz (ENC+IMU)`;
+    } else {
+      setPill(els.arcoreStatusPill, "ARCore: disconnected", "disconnected");
+      els.arcoreHzVal.textContent = `${state.arcoreHz.toFixed(1)} Hz`;
+    }
 
     setPill(els.tofStatusPill, state.tofConnected ? "ToF: ONLINE" : "ToF: OFFLINE", state.tofConnected ? "connected" : "disconnected");
 
@@ -814,7 +821,6 @@
     els.activeProfileLabel.textContent = `Profile: ${getProfileSpec(state.roverProfile).label}`;
 
     // Rates & counters
-    els.arcoreHzVal.textContent = `${state.arcoreHz.toFixed(1)} Hz`;
     els.tofHzVal.textContent = `${state.tofHz.toFixed(1)} Hz`;
     els.clockOffsetVal.textContent = `${state.arcoreClockOffsetMs.toFixed(1)} ms`;
     els.acceptedFramesVal.textContent = String(state.tofAcceptedFrames);
@@ -899,6 +905,9 @@
     state.arcoreTrackingState = msg.arcore_tracking_state || "disconnected";
     state.arcoreHz = Number(msg.arcore_hz || 0);
     state.arcoreClockOffsetMs = Number(msg.arcore_clock_offset_ms || 0);
+    state.poseSource = msg.pose_source || "none";
+    state.onboardPoseConnected = Boolean(msg.onboard_pose_connected);
+    state.onboardPoseHz = Number(msg.onboard_pose_hz || 0);
     state.tofConnected = Boolean(msg.tof_connected);
     state.tofHz = Number(msg.tof_hz || 0);
     state.tofAcceptedFrames = Number(msg.tof_accepted_frames || 0);

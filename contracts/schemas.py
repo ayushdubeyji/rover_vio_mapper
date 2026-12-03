@@ -61,14 +61,15 @@ class WebXRDepthFrame(BaseModel):
 
 
 class PosePacket(BaseModel):
-    """Phone WebXR/ARCore 6-DOF pose frame sent over /ws/arcore."""
+    """Phone WebXR/ARCore or onboard EKF/SLAM 6-DOF pose frame."""
     model_config = ConfigDict(extra="ignore")
     type: Literal["pose"] = "pose"
     seq: int = Field(ge=0)
     t_client_ms: float
     t_server_s: Optional[float] = None
     tracking_state: Literal["tracking", "limited", "lost", "initializing"] = "tracking"
-    frame: Literal["arcore_opengl", "ros_rep103"] = "arcore_opengl"
+    frame: Literal["arcore_opengl", "ros_rep103", "base_link"] = "arcore_opengl"
+    pose_source: Literal["arcore", "onboard_slam"] = "arcore"
     position: Vec3
     orientation: QuatXYZW
     omega_z_radps: Optional[float] = None
@@ -76,6 +77,18 @@ class PosePacket(BaseModel):
     depth_supported: bool = False
     screen_angle_deg: Optional[int] = None
     mount_preset: Optional[str] = None
+
+
+class OnboardPoseHint(BaseModel):
+    """Optional synchronized onboard EKF/SLAM + IMU pose bundled with ToFPacket for camera-free mapping."""
+    model_config = ConfigDict(extra="ignore")
+    x_m: float = 0.0
+    y_m: float = 0.0
+    z_m: float = 0.0
+    roll_deg: float = 0.0
+    pitch_deg: float = 0.0
+    yaw_rad: float = 0.0
+    omega_z_radps: float = 0.0
 
 
 class PhonePresetRequest(BaseModel):
@@ -95,6 +108,7 @@ class ToFPacket(BaseModel):
     target_status: list[int] = Field(min_length=16, max_length=64)
     front_us_mm: Optional[float] = None
     rear_us_mm: Optional[float] = None
+    onboard_pose: Optional[OnboardPoseHint] = None
 
     @model_validator(mode="after")
     def _validate_lengths(self) -> "ToFPacket":
@@ -195,6 +209,9 @@ class DashboardStatusFrame(BaseModel):
     arcore_tracking_state: str = "disconnected"
     arcore_hz: float = 0.0
     arcore_clock_offset_ms: float = 0.0
+    pose_source: str = "none"
+    onboard_pose_connected: bool = False
+    onboard_pose_hz: float = 0.0
     phone_mount_preset: str = "landscape_upright_forward"
     screen_angle_deg: Optional[int] = None
     tof_connected: bool = False

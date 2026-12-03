@@ -734,3 +734,61 @@ def test_landscape_phone_mount_presets_and_api_endpoint() -> None:
         r_arcore = client.get("/arcore")
         assert r_arcore.status_code == 200
         assert "landscape_upright_forward" in r_arcore.text
+
+
+def test_camera_free_onboard_pose_and_tof_mapping_via_ws() -> None:
+    import importlib.util
+    import json
+    import time
+    from fastapi.testclient import TestClient
+
+    srv_mod = sys.modules.get("server")
+    if srv_mod is not None and not hasattr(srv_mod, "__path__"):
+        sys.modules.pop("server", None)
+    if str(REPO_ROOT) in sys.path:
+        sys.path.remove(str(REPO_ROOT))
+    sys.path.insert(0, str(REPO_ROOT))
+    app_spec = importlib.util.spec_from_file_location("vio_server_app_nocam", REPO_ROOT / "server" / "app.py")
+    assert app_spec is not None and app_spec.loader is not None
+    app_mod = importlib.util.module_from_spec(app_spec)
+    app_spec.loader.exec_module(app_mod)
+
+    app = app_mod.create_app(rover_profile="2wd", tof_source="none", config_path=CONFIG_PATH)
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws/tof") as ws_tof:
+            for k in range(4):
+                pkt = {
+                    "type": "tof",
+                    "seq": k + 1,
+                    "t_sensor_s": time.time(),
+                    "rover_profile": "2wd",
+                    "resolution": 64,
+                    "distances_mm": [1200.0] * 64,
+                    "target_status": [5] * 64,
+                    "front_us_mm": 1180.0,
+                    "rear_us_mm": 1450.0,
+                    "onboard_pose": {
+                        "x_m": 0.12 * k,
+                        "y_m": 0.0,
+                        "z_m": 0.0,
+                        "roll_deg": 0.0,
+                        "pitch_deg": 0.0,
+                        "yaw_rad": 0.0,
+                        "omega_z_radps": 0.15,
+                    },
+                }
+                ws_tof.send_text(json.dumps(pkt))
+            time.sleep(0.15)
+            h = client.get("/api/health").json()
+            assert h["arcore_connected"] is False
+            assert h["onboard_pose_connected"] is True
+            assert h["pose_source"] == "onboard_slam"
+            assert h["point_count_3d"] > 0
+
+        with client.websocket_connect("/ws/ui") as ws_ui:
+            st_msg = json.loads(ws_ui.receive_text())
+            map_msg = json.loads(ws_ui.receive_text())
+            assert st_msg["pose_source"] == "onboard_slam"
+            assert st_msg["tof_accepted_frames"] >= 4
+            assert st_msg["tof_rejected_age"] == 0
+            assert any(v > 50 for v in map_msg["data"])

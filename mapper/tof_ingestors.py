@@ -14,11 +14,12 @@ from typing import Any, Awaitable, Callable, Literal, Optional, Union
 
 import numpy as np
 
-from contracts.schemas import PosePacket, QuatXYZW, ToFPacket, UltrasonicPacket, Vec3
+from contracts.schemas import OnboardPoseHint, PosePacket, QuatXYZW, ToFPacket, UltrasonicPacket, Vec3
 from mapper.transforms import (
     Transform3D,
     euler_to_rotmat,
     get_vl53l5cx_ray_lut,
+    quat_to_euler,
     rotmat_to_quat,
 )
 
@@ -33,6 +34,7 @@ PKT_ROVER_TO_PC_AUX = 0x11
 PKT_ESPNOW_ROVER_AUX = 0xE4
 
 STATUS_TOF_OK = 1 << 0
+STATUS_IMU_OK = 1 << 1
 AUX_SENS_US_REAR = 1 << 0
 AUX_SENS_US_FRONT = 1 << 2
 
@@ -86,6 +88,19 @@ def decode_rover_telemetry_222b(
     else:
         statuses = [255] * res
 
+    odom_x_m = float(fields[10])
+    odom_y_m = float(fields[11])
+    odom_yaw_rad = float(fields[12])
+    imu_ok = bool(status_flags & STATUS_IMU_OK)
+    roll_deg = 0.0
+    pitch_deg = 0.0
+    if imu_ok:
+        qw, qx, qy, qz = float(fields[19]), float(fields[20]), float(fields[21]), float(fields[22])
+        r_rad, p_rad, _ = quat_to_euler((qx, qy, qz, qw))
+        roll_deg = math.degrees(r_rad)
+        pitch_deg = math.degrees(p_rad)
+    gyro_z_radps = float(fields[25])
+
     t_sensor_s = float(rx_time_s) if rx_time_s is not None else float(timestamp_ms) * 0.001
     return ToFPacket(
         seq=seq,
@@ -94,6 +109,15 @@ def decode_rover_telemetry_222b(
         resolution=res,
         distances_mm=tof_mm,
         target_status=statuses,
+        onboard_pose=OnboardPoseHint(
+            x_m=odom_x_m if math.isfinite(odom_x_m) else 0.0,
+            y_m=odom_y_m if math.isfinite(odom_y_m) else 0.0,
+            z_m=0.0,
+            roll_deg=roll_deg if math.isfinite(roll_deg) else 0.0,
+            pitch_deg=pitch_deg if math.isfinite(pitch_deg) else 0.0,
+            yaw_rad=odom_yaw_rad if math.isfinite(odom_yaw_rad) else 0.0,
+            omega_z_radps=gyro_z_radps if math.isfinite(gyro_z_radps) else 0.0,
+        ),
     )
 
 

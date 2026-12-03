@@ -630,12 +630,17 @@ class PoseTransformManager:
         if pkt.frame == "arcore_opengl":
             pos_ros = arcore_pos_to_ros(raw_pos)
             quat_ros = arcore_quat_to_ros(raw_quat)
+            t_raw_phone = Transform3D.from_pos_quat(pos_ros, quat_ros)
+            t_raw_base = self._raw_phone_to_raw_base(t_raw_phone)
+        elif pkt.frame == "base_link":
+            pos_ros = np.asarray(raw_pos, dtype=np.float64)
+            quat_ros = normalize_quat_xyzw(raw_quat)
+            t_raw_base = Transform3D.from_pos_quat(pos_ros, quat_ros)
         else:
             pos_ros = np.asarray(raw_pos, dtype=np.float64)
             quat_ros = normalize_quat_xyzw(raw_quat)
-
-        t_raw_phone = Transform3D.from_pos_quat(pos_ros, quat_ros)
-        t_raw_base = self._raw_phone_to_raw_base(t_raw_phone)
+            t_raw_phone = Transform3D.from_pos_quat(pos_ros, quat_ros)
+            t_raw_base = self._raw_phone_to_raw_base(t_raw_phone)
         self._latest_raw_base = t_raw_base
 
         if self._pending_home is not None and pkt.tracking_state == "tracking":

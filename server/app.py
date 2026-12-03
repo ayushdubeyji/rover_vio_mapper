@@ -33,8 +33,10 @@ from contracts.schemas import (
     MapExportRequest,
     PhonePresetRequest,
     PosePacket,
+    QuatXYZW,
     ToFPacket,
     UltrasonicPacket,
+    Vec3,
     VirtualWallStroke,
     WebXRDepthFrame,
     ZeroHomeRequest,
@@ -50,7 +52,7 @@ from mapper.tof_ingestors import (
     parse_json_sensor_packet,
     parse_udp_datagram,
 )
-from mapper.transforms import PoseTransformManager, Transform3D, quat_to_euler
+from mapper.transforms import PoseTransformManager, Transform3D, euler_to_rotmat, quat_to_euler, rotmat_to_quat
 
 logger = logging.getLogger("rover_vio_mapper.server")
 
@@ -254,6 +256,7 @@ class MapperHub:
         self.ui_clients: set[WebSocket] = set()
 
         self.arcore_rate = RateTracker()
+        self.onboard_pose_rate = RateTracker()
         self.tof_rate = RateTracker()
         self.arcore_tracking_state: str = "disconnected"
         self.last_screen_angle_deg: Optional[int] = None
@@ -414,10 +417,52 @@ class MapperHub:
     async def ingest_sensor_packet(self, pkt: SensorPacket) -> dict[str, Any]:
         async with self.lock:
             if isinstance(pkt, ToFPacket):
+                if pkt.onboard_pose is not None and not self.is_arcore_connected():
+                    op = pkt.onboard_pose
+                    q_xyzw = rotmat_to_quat(
+                        euler_to_rotmat(
+                            math.radians(float(op.roll_deg)),
+                            math.radians(float(op.pitch_deg)),
+                            float(op.yaw_rad),
+                        )
+                    )
+                    raw_wz = float(op.omega_z_radps)
+                    eff_wz = raw_wz if abs(raw_wz) > 1.6 else max(-0.60, min(0.60, raw_wz * 0.375))
+                    pose_pkt = PosePacket(
+                        seq=pkt.seq,
+                        t_client_ms=float(pkt.t_sensor_s) * 1000.0,
+                        t_server_s=float(pkt.t_sensor_s),
+                        tracking_state="tracking",
+                        frame="base_link",
+                        pose_source="onboard_slam",
+                        position=Vec3(x=float(op.x_m), y=float(op.y_m), z=float(op.z_m)),
+                        orientation=QuatXYZW(
+                            x=float(q_xyzw[0]),
+                            y=float(q_xyzw[1]),
+                            z=float(q_xyzw[2]),
+                            w=float(q_xyzw[3]),
+                        ),
+                        omega_z_radps=eff_wz,
+                    )
+                    self.pose_mgr.ingest_pose_packet(pose_pkt, server_rx_s=float(pkt.t_sensor_s))
+                    self.onboard_pose_rate.tick()
+
                 res = self.grid.integrate_tof_packet(pkt, self.pose_mgr)
+                if pkt.front_us_mm is not None or pkt.rear_us_mm is not None:
+                    self.grid.integrate_ultrasonic_packet(
+                        UltrasonicPacket(
+                            seq=pkt.seq,
+                            t_sensor_s=pkt.t_sensor_s,
+                            front_mm=pkt.front_us_mm,
+                            rear_mm=pkt.rear_us_mm,
+                        ),
+                        self.pose_mgr,
+                    )
             else:
                 res = self.grid.integrate_ultrasonic_packet(pkt, self.pose_mgr)
             self.tof_rate.tick()
+            if res.get("accepted"):
+                self._map_dirty_event.set()
             return res
 
     async def zero_home(self, origin_x_m: float = 0.0, origin_y_m: float = 0.0) -> bool:
@@ -443,12 +488,17 @@ class MapperHub:
     def is_arcore_connected(self, now_mono: Optional[float] = None) -> bool:
         return bool(self.arcore_clients) or self.arcore_rate.is_recent(now_s=now_mono)
 
+    def is_onboard_pose_connected(self, now_mono: Optional[float] = None) -> bool:
+        return self.onboard_pose_rate.is_recent(now_s=now_mono)
+
     def is_tof_connected(self, now_mono: Optional[float] = None) -> bool:
         return bool(self.tof_clients) or self.tof_rate.is_recent(now_s=now_mono)
 
     def build_health_payload(self) -> dict[str, Any]:
         now_mono = time.monotonic()
         ar_conn = self.is_arcore_connected(now_mono)
+        ob_conn = (not ar_conn) and self.is_onboard_pose_connected(now_mono)
+        pose_src = "arcore" if ar_conn else ("onboard_slam" if ob_conn else "none")
         return {
             "ok": True,
             "rover_profile": self.rover_profile,
@@ -457,6 +507,9 @@ class MapperHub:
             "resolution": round(self.grid.resolution, 4),
             "arcore_connected": ar_conn,
             "arcore_tracking_state": self.arcore_tracking_state if ar_conn else "disconnected",
+            "pose_source": pose_src,
+            "onboard_pose_connected": ob_conn,
+            "onboard_pose_hz": self.onboard_pose_rate.hz(now_mono) if ob_conn else 0.0,
             "tof_connected": self.is_tof_connected(now_mono),
             "arcore_hz": self.arcore_rate.hz(now_mono) if ar_conn else 0.0,
             "tof_hz": self.tof_rate.hz(now_mono) if self.is_tof_connected(now_mono) else 0.0,
@@ -486,6 +539,8 @@ class MapperHub:
         now_s = time.time()
         now_mono = time.monotonic()
         ar_conn = self.is_arcore_connected(now_mono)
+        ob_conn = (not ar_conn) and self.is_onboard_pose_connected(now_mono)
+        pose_src = "arcore" if ar_conn else ("onboard_slam" if ob_conn else "none")
         tof_conn = self.is_tof_connected(now_mono)
 
         pose_x = pose_y = pose_z = 0.0
@@ -511,6 +566,9 @@ class MapperHub:
             arcore_tracking_state=self.arcore_tracking_state if ar_conn else "disconnected",
             arcore_hz=self.arcore_rate.hz(now_mono) if ar_conn else 0.0,
             arcore_clock_offset_ms=round(self.pose_mgr.clock_sync.offset_ms, 2),
+            pose_source=pose_src,
+            onboard_pose_connected=ob_conn,
+            onboard_pose_hz=self.onboard_pose_rate.hz(now_mono) if ob_conn else 0.0,
             phone_mount_preset=self.pose_mgr.phone_mount_preset,
             screen_angle_deg=self.last_screen_angle_deg,
             tof_connected=tof_conn,
